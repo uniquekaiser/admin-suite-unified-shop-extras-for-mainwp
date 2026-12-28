@@ -4,7 +4,8 @@ declare(strict_types=1);
 use Synergetic\MainWPProducts\MainWP\AdminSuiteRequest;
 use Synergetic\MainWPProducts\MainWP\ProductRequest;
 
-require __DIR__ . '/../src/MainWP/AdminSuiteRequest.php';
+require_once __DIR__ . '/../src/MainWP/ProductRequest.php';
+require_once __DIR__ . '/../src/MainWP/AdminSuiteRequest.php';
 
 function check(bool $condition, string $message): void
 {

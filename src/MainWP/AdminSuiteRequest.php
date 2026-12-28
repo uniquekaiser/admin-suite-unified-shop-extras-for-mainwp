@@ -3,8 +3,6 @@ declare(strict_types=1);
 
 namespace Synergetic\MainWPProducts\MainWP;
 
-require_once __DIR__ . '/ProductRequest.php';
-
 final class AdminSuiteRequest
 {
     /**
@@ -13,6 +11,7 @@ final class AdminSuiteRequest
      */
     public static function bind(array $request, string $operation, string $key = ''): array
     {
+        require_once __DIR__ . '/ProductRequest.php';
         return ProductRequest::bind($request, 'admin-suite', $operation, $key);
     }
 }
