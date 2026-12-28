@@ -1,5 +1,9 @@
 # MainWP add-on development plan
 
+## Release readiness
+
+The [cross-repository release gate](release-compatibility.md) tracks packaged compatibility independently of the hosted pilot. Both products now have candidate Child handlers for status, licensing and the pilot settings. Published Admin Suite 3.1.3 and Unified Shop Extras 1.11.9 lack those handlers. Ship compatible product releases and refresh the signed catalog before hosted acceptance. Keep public Lite URLs deferred until launch.
+
 ## Pilot scope
 
 - Develop the add-on under `GPL-3.0-or-later` in the [public GitHub repository](https://github.com/uniquekaiser/admin-suite-unified-shop-extras-for-mainwp). Run the first pilot on the owner's MainWP Dashboard against Rocket.net staging sites.

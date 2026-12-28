@@ -49,6 +49,9 @@ final class PackageDelivery
             return null;
         }
         if ($product === SiteInventory::SHOP) {
+            // Current releases use the full product name. Preserve the original v1 adapter.
+            $adapter = class_exists('Unified_Shop_Extras_Pro_Base', false)
+                ? 'Unified_Shop_Extras_Pro_Base' : 'Unified_W_C_Extras_Pro_Base';
             if (!defined('UWE_PLUGIN_FILE') || plugin_basename(UWE_PLUGIN_FILE) !== $basename
                 || !defined('UWE_BUILD_VARIANT') || UWE_BUILD_VARIANT !== 'pro'
                 || !defined('UWE_DISTRIBUTION_BUILD') || !UWE_DISTRIBUTION_BUILD
@@ -56,10 +59,10 @@ final class PackageDelivery
                 || !is_plugin_active('woocommerce/woocommerce.php') || !class_exists('WooCommerce', false)
                 || !function_exists('uwe_lic_has_active_entitlement') || !uwe_lic_has_active_entitlement()
                 || uwe_lic_is_revocation_pending() || (uwe_lic_get_status()['state'] ?? '') !== 'valid'
-                || !is_callable(['Unified_W_C_Extras_Pro_Base', 'get_register_info'])) {
+                || !is_callable([$adapter, 'get_register_info'])) {
                 return null;
             }
-            $registration = \Unified_W_C_Extras_Pro_Base::get_register_info(UWE_PLUGIN_FILE);
+            $registration = $adapter::get_register_info(UWE_PLUGIN_FILE);
         } else {
             if (!defined('SYNERGETIC_ADMIN_SUITE_PLUGIN_FILE') || plugin_basename(SYNERGETIC_ADMIN_SUITE_PLUGIN_FILE) !== $basename
                 || !function_exists('synergetic_admin_suite_license_private_updates_enabled')

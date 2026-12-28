@@ -9,10 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -26,15 +24,63 @@ jobs:
           php -l admin-suite-unified-shop-extras-for-mainwp.php
           find src tests tools -name '*.php' -print0 | xargs -0 -n 1 php -l
           for test in tests/*-contract.php; do php "$test"; done
+      - name: Test package gate failures
+        run: python3 -B tests/compatibility/test_packages.py
       - name: Build release ZIP and release-notes from CHANGELOG.md
         shell: bash
         run: |
           set -euo pipefail
           python3 tools/build-release.py --version "${GITHUB_REF_NAME#v}" --changelog CHANGELOG.md --output dist
           (cd dist && sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: connector-release
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  mainwp-compatibility:
+    name: Signed MainWP compatibility
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: connector-release
+          path: dist
+      - name: Verify release and resolve both private product releases
+        env:
+          GH_TOKEN: ${{ secrets.MAINWP_PRODUCTS_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum --check SHA256SUMS)
+          test -n "$GH_TOKEN" || { echo "::error::Configure MAINWP_PRODUCTS_READ_TOKEN with read-only access to both private product repositories"; exit 1; }
+          python3 -B tests/compatibility/fetch.py products "$RUNNER_TEMP/products"
+      - name: Test final connector against all four product ZIPs
+        run: python3 tests/compatibility/check.py --connector dist/*.zip --packages "$RUNNER_TEMP/products"
+
+  publish:
+    needs: [build, mainwp-compatibility]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: connector-release
+          path: dist
+      - name: Recheck the tested ZIP
+        run: cd dist && sha256sum --check SHA256SUMS
       - name: Publish verified assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail

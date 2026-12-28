@@ -1,5 +1,7 @@
 # Admin Suite and Unified Shop Extras for MainWP
 
+[MainWP release compatibility and rollout order](docs/release-compatibility.md)
+
 One MainWP add-on for administering Admin Suite and Unified Shop Extras across connected WordPress sites.
 
 Requires WordPress 6.9, PHP 8.3, and MainWP Dashboard 6.5 or later. Tested with WordPress 7.1.3 and MainWP Dashboard and Child 6.5.
