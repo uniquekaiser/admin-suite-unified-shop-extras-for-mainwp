@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 - 2026-12-28
+
+- [FIX] Recognize licensed Unified Shop Extras Pro installations using either licensing adapter name when sourcing packages from the Dashboard.
+- [FIX] Show a failed status when an incomplete refresh record has no error code.
+- [COMPAT] Load the Admin Suite request helper only when the compatibility adapter is used.
+- [DEV] Test signed status, license activation and reversible settings against both products' published Lite and Pro packages before release.
+
 ## 0.2.0 - 2026-11-27
 
 - [NEW] List managed sites and check Lite, Pro, license, and WooCommerce eligibility through the MainWP MCP Bridge.

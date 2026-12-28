@@ -413,7 +413,7 @@ final class Dashboard
             && ($failure['recorded_at'] ?? 0) > ($snapshot['recorded_at'] ?? 0);
         return [
             'snapshot' => $snapshot,
-            'outcome' => $latestFailed ? $failure['code'] : 'verified',
+            'outcome' => $latestFailed ? ($failure['code'] ?? 'failed') : 'verified',
         ];
     }
 
