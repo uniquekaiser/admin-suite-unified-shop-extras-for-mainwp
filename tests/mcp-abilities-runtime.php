@@ -55,7 +55,7 @@ if ($phase === 'setup') {
     expect_result(in_array(Abilities::SLUG, $settings['ability_namespaces'], true), 'MainWP MCP Bridge namespace missing');
     $found = Tool_Factory::discover($settings);
     expect_result(count(array_filter($found, static fn (WP_Ability $ability): bool =>
-        str_starts_with($ability->get_name(), Abilities::SLUG . '/'))) === 5,
+        str_starts_with($ability->get_name(), Abilities::SLUG . '/'))) === 10,
         'MCP Bridge did not discover every product ability');
 } elseif ($phase === 'read') {
     $list = result_for('list-sites', ['product' => $product]);

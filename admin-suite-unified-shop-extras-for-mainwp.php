@@ -3,7 +3,7 @@
  * Plugin Name: Admin Suite and Unified Shop Extras for MainWP
  * Plugin URI: https://github.com/uniquekaiser/admin-suite-unified-shop-extras-for-mainwp
  * Description: Manage Admin Suite and Unified Shop Extras across connected MainWP sites.
- * Version: 0.2.1
+ * Version: 0.3.0
  * Requires at least: 6.9
  * Tested up to: 7.1.3
  * Requires PHP: 8.3

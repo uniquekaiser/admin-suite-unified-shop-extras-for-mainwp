@@ -24,3 +24,9 @@ Both tabs passed on a disposable WordPress 7.1.3 Dashboard with PHP 8.3.35, Mari
 The rendered rows distinguished Lite, Pro, inactive, missing, and shared-path inventory. The Unified Shop Extras tab hid actions with inactive, missing, unsupported or unknown WooCommerce, and after a MainWP disconnect. A simulated connection failure retained the last confirmed license until the next successful refresh. A previously issued nonce could not refresh a site after it became ineligible. A nonce for another site and a subscriber request were refused, and a scope-limited administrator saw only its authorized site.
 
 The PHP 8.2 tests passed for inventory, signed request binding and publisher catalog verification. The WordPress escaping, input and nonce checks passed. The Studio definitions describe separate browser coverage. The local Dashboard checks used authenticated HTTP requests and inspected the rendered HTML.
+
+## Development controls
+
+The [operations pilot](operations-pilot.md) adds per-site module management and explicit selection for a batch preview. The same WordPress abilities serve the Dashboard and MCP. Bulk selection includes eligible sites from the visible page. The maximum is ten sites per preview. Use smaller groups when an operation could exceed the host's request timeout.
+
+The Fleet integration requires the matching Fleet Operations code. Select the optional product columns and the MainWP products provider. Cached data is filtered by operator and site access. Use the status link for one site or open the full product tab to select several sites. Cron refreshes are read-only and retain a separate failure record.

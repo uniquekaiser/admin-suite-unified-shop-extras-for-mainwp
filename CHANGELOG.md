@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 - 2026-12-29
+
+- [NEW] Manage supported Pro modules and reusable setting profiles from the Dashboard or MCP with preview and confirmation.
+- [NEW] Review up to ten sites for installation, activation or edition switching with independent results.
+- [NEW] Continue setup after Add Site and open eligible sites from Fleet status columns.
+- [IMPROVE] Refresh signed status after MainWP sync and verified changes.
+- [DEV] Generate and verify a signed publisher catalog from both stable product releases.
+
 ## 0.2.1 - 2026-12-28
 
 - [FIX] Recognize licensed Unified Shop Extras Pro installations using either licensing adapter name when sourcing packages from the Dashboard.

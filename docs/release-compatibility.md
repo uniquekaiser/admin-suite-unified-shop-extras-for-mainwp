@@ -40,3 +40,7 @@ Both the v0.2.0 release ZIP and the revised connector build passed with candidat
 The connector recognizes the current Unified Shop Extras licensing adapter and the previous name. The product keeps the previous name as a Pro-only alias for the v0.2.0 Dashboard source check.
 
 See the [roadmap](development-plan.md), [publisher catalog](publisher-catalog.md) and [MCP guide](mainwp-mcp.md) for remaining work.
+
+## Development module gate
+
+Run `python -B tests/compatibility/check.py --connector PATH_TO_FINAL_ZIP --packages DIRECTORY_OF_FOUR_ZIPS --require-modules`. The strict mode requires both Pro module markers. Keep the default overlap check for legacy stable counterparts. See [pilot evidence](operations-pilot.md). Both product workflows currently pin `d247440cb365199f1fcae134fae04db28ec20509`. The new checks extend the Python runner, shell receipt and signed verification script. Pin their reviewed commit after it is available remotely. Require strict mode for the connector once both latest product releases support it. Do not run the publication workflow to test this transition.

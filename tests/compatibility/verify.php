@@ -33,7 +33,9 @@ MainWP_DB::instance()->update_website_option( $child, 'support_advanced_sign', 1
 $sign = static function ( $operation, $value = '', $checksum = '', $advanced = true ) use ( $child, $product ) {
 	$bind = static fn( $data ) => 'settings' === $operation
 		? ProductRequest::settings( $data, $product, $value, $checksum )
-		: ProductRequest::bind( $data, $product, $operation, $value );
+		: ( in_array( $operation, [ 'list_modules_v1', 'set_module_v1', 'get_field_v1', 'update_field_v1' ], true )
+			? ProductRequest::management( $data, $product, $operation, $value )
+			: ProductRequest::bind( $data, $product, $operation, $value ) );
 	add_filter( 'mainwp_get_post_data_authed', $bind );
 	try {
 		parse_str( MainWP_Connect::get_post_data_authed( $child, 'extra_execution', [], [ 'verify_signature' => $advanced ] ), $post );
@@ -115,4 +117,33 @@ $after = $read();
 $check( $after['result']['value'] === ! $original, 'Changed setting not persisted' );
 $write( $original, $after );
 $check( ( $read()['result']['value'] ?? null ) === $original, 'Setting restore failed' );
+if ( method_exists( ProductRequest::class, 'management' ) ) {
+	$list = static fn() => $send( $sign( 'list_modules_v1' ) );
+	$reply = $list();
+	// Earlier stable products have no module contract. Never downgrade a current candidate.
+	if ( isset( $reply['result'] ) || getenv( 'MAINWP_REQUIRE_MODULES' ) ) {
+		$module = $product === 'admin-suite' ? 'content-duplicator' : 'product-presentation';
+		$check( true === ( $reply['result']['modules'][ $module ]['enabled'] ?? null ), 'Missing module: ' . ( $reply['code'] ?? 'unavailable' ) );
+		$off = $module . ':0:' . $reply['result']['checksum'];
+		$tampered = $sign( 'set_module_v1', $off );
+		$tampered[ $prefix . '_setting' ] = 'unknown:0:' . $reply['result']['checksum'];
+		$check( empty( $send( $tampered )['ok'] ) && $list() === $reply, 'Module binding failure' );
+		$check( ! empty( $send( $sign( 'set_module_v1', $off ) )['ok'] ), 'Module disable failed' );
+		$disabled = $list()['result'];
+		$check( false === $disabled['modules'][ $module ]['enabled'], 'Module not disabled' );
+		$check( empty( $send( $sign( 'set_module_v1', $off ) )['ok'] ), 'Stale module write' );
+		$send( $sign( 'set_module_v1', $module . ':1:' . $disabled['checksum'] ) );
+		$check( $list() === $reply, 'Module not restored' );
+		$check( empty( $send( $sign( 'get_field_v1', 'license_key' ) )['ok'] ), 'Nonportable read' );
+		foreach ( $reply['result']['modules'][ $module ]['fields'] as $field ) {
+			$current = $send( $sign( 'get_field_v1', $field ) )['result'] ?? [];
+			$check( is_bool( $current['value'] ?? null ) && $current['field'] === $field, 'Unsupported advertised field ' . $field );
+			$changed = $send( $sign( 'update_field_v1', $field . ':' . (int) ! $current['value'] . ':' . $current['checksum'] ) );
+			$check( ( $changed['result']['value'] ?? null ) === ! $current['value'], 'Named update failed ' . $field );
+			$send( $sign( 'update_field_v1', $field . ':' . (int) $current['value'] . ':' . $changed['result']['checksum'] ) );
+			$check( ( $send( $sign( 'get_field_v1', $field ) )['result']['value'] ?? null ) === $current['value'], 'Named restore failed ' . $field );
+		}
+		WP_CLI::line( 'MODULES_OK' );
+	}
+}
 WP_CLI::line( 'MAINWP_PRO_OK' );

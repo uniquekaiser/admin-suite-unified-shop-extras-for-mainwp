@@ -30,7 +30,7 @@ def build(version: str, output: Path, changelog_file: Path) -> None:
     if not bullets or any(not re.fullmatch(rf"- \[(?:{categories})\] .+", line) for line in bullets):
         raise SystemExit("Release notes require categorized changelog bullets.")
 
-    files = [entry, ROOT / "LICENSE", ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "assets/products-icon.png"]
+    files = [entry, ROOT / "LICENSE", ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "assets/products-icon.png", ROOT / "assets/operations.js"]
     files.extend(sorted((ROOT / "src").rglob("*.php")))
     output.mkdir(parents=True, exist_ok=True)
     artifact = output / f"{SLUG}-{version}.zip"

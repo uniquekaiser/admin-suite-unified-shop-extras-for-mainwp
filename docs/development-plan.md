@@ -2,7 +2,7 @@
 
 ## Release readiness
 
-The [cross-repository release gate](release-compatibility.md) tracks packaged compatibility independently of the hosted pilot. Both products now have candidate Child handlers for status, licensing and the pilot settings. Published Admin Suite 3.1.3 and Unified Shop Extras 1.11.9 lack those handlers. Ship compatible product releases and refresh the signed catalog before hosted acceptance. Keep public Lite URLs deferred until launch.
+The [cross-repository release gate](release-compatibility.md) verifies packaged compatibility independently of the [hosted pilot](operations-pilot.md). Admin Suite 3.2.0 and Unified Shop Extras 1.12.0 shipped the original signed operations used by connector 0.2.1. The new module and named-field operations require matching development builds. Public Lite URLs remain deferred until WordPress.org launch.
 
 ## Pilot scope
 
@@ -12,7 +12,7 @@ The [cross-repository release gate](release-compatibility.md) tracks packaged co
 - Require active, supported WooCommerce for Unified Shop Extras actions. Keep its installed inventory visible when the requirement is unmet. Admin Suite follows its own requirements.
 - Require Dashboard administrator permissions and MainWP target-site edit access for writes. Report when the child blocks a required operation. Fleet and MCP reads follow existing site visibility.
 - Prove install, plugin activation, license activation and one saved profile application for each Pro product. Verify the resulting status in the dashboard add-on, Fleet, and MCP. Check Lite installation and the ineligible WooCommerce case alongside the Pro walkthrough.
-- Support single-site onboarding and the two pilot settings through [MCP abilities](mainwp-mcp.md). Schedule Lite-to-Pro switching, bulk rollout and saved-profile actions after the single-site pilot.
+- See the [development pilot](operations-pilot.md) for the current scope, evidence and remaining acceptance. The [MCP guide](mainwp-mcp.md) describes the preview and confirmation contract.
 
 ## Product editions
 
@@ -37,9 +37,9 @@ Unified Shop Extras 1.11.2 shipped both basenames. The published Lite and Pro ZI
 
 - Use a versioned product contract for status and licensing over the authenticated MainWP Child connection. Reuse the product settings Abilities. Discover supported operations before offering an action and show upgrade guidance when an older build lacks it.
 - Admin Suite v1 uses MainWP's advanced-signed `extra_execution` request. The Dashboard binds the operation and submitted license to the signed nonce. Admin Suite requires HTTPS and the site's existing WordPress permissions. The local transport and write passed with MainWP 6.4.2 and 6.5 using a synthetic provider. The connected Herbivore Rocket.net staging child already has active Admin Suite Pro entitlement. Real test-seat activation requires an unlicensed Rocket.net staging child.
-- Unified Shop Extras v1 uses the same signed transport in its own request namespace. The product reports its actual edition and WooCommerce eligibility. License activation requires the Pro distribution, active WooCommerce, HTTPS, and the required child permissions. The handler reuses Unified Shop Extras' own provider and protected registration. This handler is in development and needs a product release before the hosted pilot.
+- Unified Shop Extras v1 uses the same signed transport in its own request namespace. The product reports its actual edition and WooCommerce eligibility. License activation requires the Pro distribution, active WooCommerce, HTTPS, and the required child permissions. The handler reuses Unified Shop Extras' own provider and protected registration. The original handler shipped in 1.12.0.
 - The Unified Shop Extras candidate passed signed Lite and Pro status, Pro activation, and independent entitlement readback on disposable MainWP Dashboard and Child 6.5 with WooCommerce 10.5.2. The test used a synthetic Elite Licenser provider and also verified that activation is unavailable on Lite and when WooCommerce is inactive. A real Unified Shop Extras test seat and an unlicensed Rocket.net child are still required for hosted acceptance.
-- A hosted Admin Suite check confirmed signed delivery and child dispatch on MainWP 6.5. The child could not reach Elite Licenser over HTTPS, and a separate readback showed no registration or entitlement. A signed read-only probe confirmed provider reachability from an alternate pilot target. Successful provider activation and the Rocket.net pilot remain open.
+- An earlier activation attempt could not reach Elite Licenser. The site 97 pilot verified existing live entitlements and signed module and profile operations. A fresh registration still needs an approved, unlicensed staging child.
 - Show the next available action. Record install, WordPress plugin activation and license activation separately. Resume from confirmed child state after a failure. On timeout, check the current state before offering a retry.
 - Keep 90 days of operation history with actor, managed site, product, operation, outcome and time. Exclude license keys and raw request and response payloads.
 
@@ -56,7 +56,7 @@ Unified Shop Extras 1.11.2 shipped both basenames. The published Lite and Pro ZI
 | --- | --- |
 | 1. Product readiness | Verify the corrected Unified Shop Extras release packages. Add product-side status and license contracts where required. Publish Lite ZIPs and the signed catalog for both products, including the matching Pro file manifests. |
 | 2. Dashboard inventory | The two product tabs read scoped MainWP inventory and provide per-site signed license refresh. Unified Shop Extras hides actions when WooCommerce eligibility is missing. Older product builds retain their inventory and show upgrade guidance when a signed status lookup has no contract. [Dashboard inventory](dashboard-inventory.md) |
-| 3. Single-site onboarding | The product tabs install verified Lite and Dashboard-sourced Pro packages, activate each edition separately, and activate child licenses using encrypted defaults and overrides. Lite selection in MainWP's Add Site wizard remains open. [Single-site onboarding](single-site-onboarding.md) |
+| 3. Single-site onboarding | The product tabs install verified Lite and Dashboard-sourced Pro packages, activate each edition separately, and activate child licenses using encrypted defaults and overrides. The Add Site handoff requires a separate installation preview. Lite downloads remain pending. [Single-site onboarding](single-site-onboarding.md) |
 | 4. Profiles and integrations | Capture and apply reviewed product profiles. Connect Fleet and the MainWP MCP Bridge to add-on status. Verify preview-confirmed onboarding and pilot settings through the bridge. |
 | 5. Pilot and public release | Publish the first public installable add-on ZIP on GitHub with Lite downloads deferred. Qualify the provisioning workflow on Rocket.net staging and enable Lite downloads through the signed catalog after the products launch on WordPress.org. |
 

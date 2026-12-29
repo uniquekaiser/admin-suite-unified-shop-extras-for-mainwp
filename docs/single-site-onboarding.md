@@ -3,7 +3,7 @@
 Open the product tab under **MainWP → Extensions → Admin Suite and Unified Shop Extras**, then expand **Product setup** on the managed site. The Dashboard must use MainWP 6.5 or later and the managed site must have an HTTPS connection with advanced signing enabled. Unified Shop Extras requires active, supported WooCommerce on the child.
 
 1. Use **Install Pro**, or **Install Lite** when the publisher enables a public download. The edition is installed inactive. The signed Child inventory confirms the exact basename and version.
-2. Use **Activate Lite** or **Activate Pro**. The other edition must be inactive. The action verifies that WordPress activated the expected installed version. Edition switching remains a separate operation in MainWP.
+2. Use **Activate Lite** or **Activate Pro**. The other edition must be inactive. The action verifies that WordPress activated the expected installed version. Use the separate previewed switch operation in a development build when both editions are installed.
 3. On an unlicensed, active Pro edition, use **Activate license**. The child must provide the product's versioned MainWP contract and have a valid WordPress Administration Email Address. The Dashboard verifies entitlement in a fresh signed request. Check the current site state before retrying an unconfirmed operation.
 
 ## Package configuration
@@ -30,7 +30,7 @@ Keys are stored using MainWP's credential envelopes and key files. Include MainW
 
 The Dashboard needs the publisher-approved catalog and production verifier pin for package installation. Both live Dashboard Pro sources must match approved manifests. Child installs need product builds that expose the versioned licensing contract before the add-on can activate their licenses. The onboarding controls live in the product tabs for connected sites.
 
-The production pilot remains pending. Lite installation will be enabled after the corresponding WordPress.org download launches and is included in a higher signed catalog revision.
+See [the development pilot](operations-pilot.md) for hosted tests. Fresh installation and new seat activation still need a clean, connected staging child. Lite installation will be enabled after the corresponding WordPress.org download launches and is included in a higher signed catalog revision.
 
 ## Local verification
 

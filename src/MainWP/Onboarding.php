@@ -62,12 +62,15 @@ final class Onboarding
                 } else {
                     [$verb, $edition] = explode('_', $operation, 2);
                     self::changePlugin($site, $product, $verb, $edition, $inventory, is_array($expectedSource) ? $expectedSource : null);
-                    $outcome = $verb === 'install' ? 'plugin_installed' : 'plugin_activated';
+                    $outcome = $verb === 'switch' ? 'edition_switched' : ($verb === 'install' ? 'plugin_installed' : 'plugin_activated');
                 }
             } catch (Throwable $error) {
                 $outcome = in_array($error->getMessage(), self::RESULTS, true) ? $error->getMessage() : 'operation_failed';
             }
 
+            if (in_array($outcome, ['plugin_activated', 'edition_switched', 'switch_rolled_back'], true)) {
+                do_action('syn_products_changed', $id, $product);
+            }
             $historyKey = self::historyKey($product);
             $cutoff = time() - 90 * DAY_IN_SECONDS;
             $history = array_filter($db->get_json_website_option($site, $historyKey, []), static fn ($entry): bool => ($entry['at'] ?? 0) >= $cutoff);
@@ -79,7 +82,7 @@ final class Onboarding
 
     private const RESULTS = [
         'license_missing', 'license_unreadable', 'license_invalid', 'license_storage', 'license_rejected',
-        'license_unsupported', 'license_email', 'license_unconfirmed', 'operation_refused', 'operation_busy', 'operation_unconfirmed',
+        'license_unsupported', 'license_email', 'license_unconfirmed', 'operation_refused', 'operation_busy', 'operation_unconfirmed', 'switch_rolled_back',
         'catalog_unavailable', 'pro_source_unavailable', 'lite_pending', 'lite_download_failed', 'package_storage', 'package_mismatch', 'preview_stale',
     ];
 
@@ -111,6 +114,34 @@ final class Onboarding
     {
         $basename = PublisherCatalog::PRODUCTS[$product][$edition];
         $other = $edition === 'lite' ? 'pro' : 'lite';
+        if ($verb === 'switch') {
+            if ($inventory[$edition]['state'] !== 'inactive' || $inventory[$other]['state'] !== 'active') {
+                throw new RuntimeException('operation_refused');
+            }
+            $original = PublisherCatalog::PRODUCTS[$product][$other];
+            ManagedConnection::call($site, 'plugin_action', ['action' => 'deactivate', 'plugin' => $original]);
+            $middle = self::currentInventory($site, $product);
+            if ($middle[$other]['state'] !== 'inactive' || $middle[$edition] !== $inventory[$edition]
+                || !SiteInventory::permitsActions($product, $middle, [], time())) {
+                throw new RuntimeException('operation_unconfirmed');
+            }
+            ManagedConnection::call($site, 'plugin_action', ['action' => 'activate', 'plugin' => $basename]);
+            $after = self::currentInventory($site, $product);
+            if ($after[$edition]['state'] === 'active' && $after[$other]['state'] === 'inactive'
+                && $after[$edition]['version'] === $inventory[$edition]['version']) {
+                return;
+            }
+            // Never guess after a timeout. Roll back only when both are known inactive.
+            if ($after[$edition]['state'] === 'inactive' && $after[$other]['state'] === 'inactive'
+                && $after[$other]['version'] === $inventory[$other]['version']) {
+                ManagedConnection::call($site, 'plugin_action', ['action' => 'activate', 'plugin' => $original]);
+                $restored = self::currentInventory($site, $product);
+                if ($restored[$other] === $inventory[$other]) {
+                    throw new RuntimeException('switch_rolled_back');
+                }
+            }
+            throw new RuntimeException('operation_unconfirmed');
+        }
         if ($verb === 'install') {
             if ($inventory[$edition]['state'] !== 'missing') {
                 throw new RuntimeException('operation_refused');

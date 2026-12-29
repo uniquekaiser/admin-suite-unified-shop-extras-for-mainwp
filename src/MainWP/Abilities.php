@@ -9,10 +9,14 @@ use Synergetic\MainWPProducts\Release\PublisherCatalog;
 use Throwable;
 use WP_Error;
 
+require_once __DIR__ . '/ModuleOperations.php';
+
 final class Abilities
 {
+    use ModuleOperations;
+
     public const SLUG = 'synergetic-mainwp-products';
-    private const OPERATIONS = ['install_lite', 'install_pro', 'activate_lite', 'activate_pro', 'activate_license'];
+    private const OPERATIONS = ['install_lite', 'install_pro', 'activate_lite', 'activate_pro', 'activate_license', 'switch_lite', 'switch_pro'];
     private const SETTINGS = ['admin-suite' => 'enable_row_actions', SiteInventory::SHOP => 'sale_price_polish'];
     private const PLAN_PREFIX = 'syn_product_plan_';
     private const PLAN_TTL = 300;
@@ -47,7 +51,24 @@ final class Abilities
             'confirm' => ['type' => 'boolean', 'description' => 'Set only after the operator approves the preview.'],
             'preview_token' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$', 'description' => 'The add-on token from the dry run.'],
         ];
+        $field = ['field' => ['type' => 'string', 'pattern' => '^[a-z_]{1,48}$']];
+        $module = ['module' => ['type' => 'string', 'pattern' => '^[a-z-]{1,48}$']];
+        $profile = ['profile' => ['type' => 'string', 'pattern' => '^[a-z][a-z0-9_-]{0,39}$']];
         $tools = [
+            'bulk-onboard' => ['Preview or run a product batch', 'Preview up to ten explicit site IDs. Confirm with the returned token. Each child is rechecked separately.',
+                ['product' => $product, 'site_ids' => ['type' => 'array', 'items' => ['type' => 'integer', 'minimum' => 1], 'minItems' => 1, 'maxItems' => 10, 'uniqueItems' => true],
+                    'operation' => ['type' => 'string', 'enum' => self::OPERATIONS]] + $preview,
+                ['product', 'site_ids', 'operation'], [self::class, 'bulk'], true],
+            'list-modules' => ['Discover product modules', 'Read supported module IDs, enabled states and portable field names.',
+                $site, array_keys($site), [self::class, 'listModules'], false],
+            'set-module' => ['Change product module', 'Preview, confirm and verify a supported module change.',
+                $site + $module + ['enabled' => ['type' => 'boolean']] + $preview,
+                ['site_id', 'product', 'module', 'enabled'], [self::class, 'setModule'], true],
+            'list-profiles' => ['List my product profiles', 'Read your reusable profiles for one product.',
+                ['product' => $product], ['product'], [self::class, 'listProfiles'], false],
+            'profile' => ['Manage a reusable profile', 'Capture a portable boolean from a site, apply it to another site, or delete a profile. Preview each action first.',
+                $site + $profile + $field + ['operation' => ['type' => 'string', 'enum' => ['capture', 'apply', 'delete']]] + $preview,
+                ['product', 'operation', 'profile'], [self::class, 'profile'], true],
             'list-sites' => ['List product sites', 'List visible MainWP site IDs and Lite, Pro, and cached license status for one product.',
                 ['product' => $product, 'page' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100000]],
                 ['product'], [self::class, 'listSites'], false],
@@ -57,9 +78,9 @@ final class Abilities
                 $site + ['operation' => ['type' => 'string', 'enum' => self::OPERATIONS]] + $preview,
                 ['site_id', 'product', 'operation'], [self::class, 'onboard'], true],
             'get-setting' => ['Get supported product setting', 'Read the portable Content Duplicator or Product Presentation setting supported by the connected product.',
-                $site, array_keys($site), [self::class, 'getSetting'], false],
-            'update-setting' => ['Update supported product setting', 'Preview and update the single supported setting on one site. Start with dry_run and reuse its preview_token after approval.',
-                $site + ['value' => ['type' => 'boolean']] + $preview,
+                $site + $field, array_keys($site), [self::class, 'getSetting'], false],
+            'update-setting' => ['Update supported product setting', 'Preview and update a discovered boolean setting on one site. Start with dry_run and reuse its preview_token after approval.',
+                $site + $field + ['value' => ['type' => 'boolean']] + $preview,
                 ['site_id', 'product', 'value'], [self::class, 'updateSetting'], true],
         ];
         // @wp-test feature=product-mcp-abilities scenario=discover-and-read
@@ -115,6 +136,52 @@ final class Abilities
         return $status;
     }
 
+    public static function bulk(array $input): array|WP_Error
+    {
+        // @wp-test feature=product-mcp-abilities scenario=bulk
+        $ids = $input['site_ids'];
+        if (!$ids || count($ids) > 10 || count(array_unique($ids)) !== count($ids)) {
+            return new WP_Error('batch_selection', 'Select one to ten distinct sites.');
+        }
+        $product = $input['product'];
+        $operation = $input['operation'];
+        $plan = compact('product', 'operation', 'ids');
+        $key = 'syn_batches_' . hash('sha256', $input['preview_token'] ?? '');
+        if (($input['dry_run'] ?? false) && empty($input['confirm'])) {
+            $tokens = $changes = [];
+            foreach ($ids as $id) {
+                $preview = self::onboard(['site_id' => $id, 'product' => $product, 'operation' => $operation, 'dry_run' => true]);
+                if (is_wp_error($preview)) {
+                    $changes[] = ['site_id' => $id, 'skipped' => $preview->get_error_code()];
+                    continue;
+                }
+                $tokens[$id] = $preview['preview_token'];
+                unset($preview['preview_token']);
+                $changes[] = $preview;
+            }
+            $batch = self::review($input, $plan, ['sites' => $changes], static fn () => []);
+            if (!is_wp_error($batch) && !set_transient('syn_batches_' . hash('sha256', $batch['preview_token']), ['tokens' => $tokens], self::PLAN_TTL)) {
+                return new WP_Error('batch_storage', 'Could not save the preview.');
+            }
+            return $batch;
+        }
+        return self::review($input, $plan, [], static function () use ($key, $ids, $product, $operation) {
+            $batch = get_transient($key);
+            if (!is_array($batch) || !delete_transient($key)) {
+                return new WP_Error('batch_expired', 'Preview the selection again.');
+            }
+            $results = [];
+            foreach ($ids as $id) {
+                $token = $batch['tokens'][$id] ?? '';
+                $result = $token === '' ? ['outcome' => 'skipped'] : self::onboard([
+                    'site_id' => $id, 'product' => $product, 'operation' => $operation, 'confirm' => true, 'preview_token' => $token,
+                ]);
+                $results[] = ['site_id' => $id, 'outcome' => is_wp_error($result) ? $result->get_error_code() : $result['outcome']];
+            }
+            return ['sites' => $results];
+        });
+    }
+
     public static function onboard(array $input): array|WP_Error
     {
         // @wp-test feature=product-mcp-abilities scenario=confirmed-onboarding
@@ -139,7 +206,7 @@ final class Abilities
                 'credential' => $operation === 'activate_license' ? 'dashboard_saved_key' : null,
             ], static function () use ($site, $product, $operation, $inventory, $source): array|WP_Error {
                 $result = Onboarding::run($site, $product, $operation, '', $inventory, $source['binding']);
-                return in_array($result, ['plugin_installed', 'plugin_activated', 'license_activated'], true)
+                return in_array($result, ['plugin_installed', 'plugin_activated', 'license_activated', 'edition_switched'], true)
                     ? ['outcome' => $result, 'target' => self::target($site, $product)]
                     : new WP_Error($result, 'The operation was not confirmed. Read site status before preparing another change.');
             });
@@ -155,7 +222,7 @@ final class Abilities
             return $site;
         }
         try {
-            return self::readSetting($site, $input['product']);
+            return self::readSetting($site, $input['product'], $input['field'] ?? null);
         } catch (Throwable) {
             return new WP_Error('product_setting_unavailable', 'The child does not report this setting. Check its product build, module, and eligibility.');
         }
@@ -171,36 +238,42 @@ final class Abilities
         $product = $input['product'];
         $value = $input['value'];
         try {
-            $before = self::readSetting($site, $product);
+            $field = $input['field'] ?? null;
+            $before = self::readSetting($site, $product, $field);
             $plan = ['action' => 'update_setting', 'target' => $before['target'], 'url' => $site->url,
-                'checksum' => $before['checksum'], 'value' => $value];
+                'checksum' => $before['checksum'], 'field' => $field, 'value' => $value];
             return self::review($input, $plan, [
                 'target' => $before['target'], 'field' => $before['field'], 'current_value' => $before['value'], 'new_value' => $value,
-            ], static function () use ($site, $product, $value, $before): array|WP_Error {
-                return Onboarding::locked('site-' . (int) $site->id, static function () use ($site, $product, $value, $before): array|WP_Error {
-                    if (self::readSetting($site, $product) !== $before) {
-                        return new WP_Error('product_preview_stale', 'The setting changed. Request a new preview.');
-                    }
-                    if ($value === $before['value']) {
-                        return ['outcome' => 'unchanged'] + $before;
-                    }
-                    $applied = ManagedConnection::settings($site, $product, $value, $before['checksum']);
-                    if (($applied['ok'] ?? null) !== true) {
-                        return new WP_Error('product_setting_unconfirmed', 'The child refused the setting change or could not confirm it. Read it again before retrying.');
-                    }
-                    $after = self::readSetting($site, $product);
-                    return $after['value'] === $value ? ['outcome' => 'updated'] + $after
-                        : new WP_Error('product_setting_unconfirmed', 'A fresh read did not confirm the requested value.');
-                });
-            });
+            ], static fn () => self::writeSetting($site, $product, $before, $value, $field));
         } catch (Throwable) {
             return new WP_Error('product_setting_unavailable', 'The setting could not be verified. Read it again before retrying.');
         }
     }
 
+    private static function writeSetting(object $site, string $product, array $before, bool $value, ?string $field): array|WP_Error
+    {
+        return Onboarding::locked('site-' . (int) $site->id, static function () use ($site, $product, $value, $before, $field): array|WP_Error {
+            if (self::readSetting($site, $product, $field) !== $before) {
+                return new WP_Error('product_preview_stale', 'The setting changed. Request a new preview.');
+            }
+            if ($value === $before['value']) {
+                return ['outcome' => 'unchanged'] + $before;
+            }
+            $applied = $field === null ? ManagedConnection::settings($site, $product, $value, $before['checksum'])
+                : ManagedConnection::manage($site, $product, 'update_field_v1', $field . ':' . (int) $value . ':' . $before['checksum']);
+            if (($applied['ok'] ?? null) !== true) {
+                return new WP_Error('product_setting_unconfirmed', 'The child refused the setting change or could not confirm it. Read it again before retrying.');
+            }
+            $after = self::readSetting($site, $product, $field);
+            do_action('syn_products_changed', (int) $site->id, $product);
+            return $after['value'] === $value ? ['outcome' => 'updated'] + $after
+                : new WP_Error('product_setting_unconfirmed', 'A fresh read did not confirm the requested value.');
+        });
+    }
+
     private static function site(int $id, bool $edit = false): object
     {
-        $site = MainWP_DB::instance()->get_website_by_id($id);
+        $site = $id > 0 ? MainWP_DB::instance()->get_website_by_id($id) : null;
         if (!is_object($site) || ($edit && !MainWP_System_Utility::can_edit_website($site))) {
             return new WP_Error('product_site_unavailable', 'The requested site is outside your MainWP access.', ['status' => 403]);
         }
@@ -240,15 +313,20 @@ final class Abilities
         return $inventory;
     }
 
-    private static function readSetting(object $site, string $product): array
+    private static function readSetting(object $site, string $product, ?string $field = null): array
     {
         $inventory = self::liveInventory($site, $product);
         if ($inventory['active_edition'] === '') {
             throw new \RuntimeException('The setting is unavailable.');
         }
-        $data = ManagedConnection::settings($site, $product)['result'] ?? null;
+        if ($field !== null && !in_array($field, array_merge(...array_values(self::PORTABLE[$product])), true)) {
+            throw new \RuntimeException();
+        }
+        $reply = $field === null ? ManagedConnection::settings($site, $product)
+            : ManagedConnection::manage($site, $product, 'get_field_v1', $field);
+        $data = ($reply['ok'] ?? false) === true ? ($reply['result'] ?? null) : null;
         if (!is_array($data) || ($data['product'] ?? null) !== $product
-            || ($data['field'] ?? null) !== self::SETTINGS[$product] || !is_bool($data['value'] ?? null)
+            || ($data['field'] ?? null) !== ($field ?? self::SETTINGS[$product]) || !is_bool($data['value'] ?? null)
             || !is_string($data['checksum'] ?? null) || preg_match('/\A[a-f0-9]{64}\z/', $data['checksum']) !== 1) {
             throw new \RuntimeException('The setting is unavailable.');
         }
@@ -271,6 +349,12 @@ final class Abilities
         }
         [$verb, $edition] = explode('_', $operation, 2);
         $other = $edition === 'lite' ? 'pro' : 'lite';
+        if ($verb === 'switch') {
+            if ($inventory[$edition]['state'] !== 'inactive' || $inventory[$other]['state'] !== 'active') {
+                throw new \RuntimeException('Install the other edition before switching.');
+            }
+            return ['binding' => null, 'version' => $inventory[$edition]['version']];
+        }
         if ($verb === 'activate') {
             if ($inventory[$edition]['state'] !== 'inactive' || $inventory[$other]['state'] === 'active') {
                 throw new \RuntimeException('The edition cannot be activated.');

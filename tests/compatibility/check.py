@@ -58,7 +58,7 @@ def docker(*args, **opts):
     return subprocess.run(["docker", *args], check=True, **opts)
 
 
-def exercise(work, cases):
+def exercise(work, cases, require_modules):
     name = "mainwp-test-" + uuid.uuid4().hex[:12]
     # Share only this isolated DB's loopback. The fixture has no external network.
     try:
@@ -70,6 +70,7 @@ def exercise(work, cases):
         docker("exec", name, "sh", "-ec",
                "for i in $(seq 60); do healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1")
         docker("run", "--rm", "--name", name+"-runtime", "--network", "container:"+name,
+               *(["-e", "MAINWP_REQUIRE_MODULES=1"] if require_modules else []),
                "-v", f"{work}:/inputs:ro", "--entrypoint", "bash", WP,
                "/inputs/run.sh", *cases, timeout=850)
     finally:
@@ -84,6 +85,7 @@ def main():
     parser.add_argument("--packages", type=Path, required=True)
     parser.add_argument("--product", choices=PRODUCTS, help="Default requires both products")
     parser.add_argument("--cache", type=Path, help="Optional directory of checksum-pinned WP plugins")
+    parser.add_argument('--require-modules', action='store_true')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="mainwp-check-") as temp:
         work = Path(temp).resolve()
@@ -120,7 +122,7 @@ def main():
                 raise SystemExit("Unexpected dependency digest: "+package)
         for name in ("run.sh", "child.php", "provider.php", "verify.php", "source.php"):
             (work/name).write_bytes((HERE/name).read_bytes().replace(b"\r\n", b"\n"))
-        exercise(work, cases)
+        exercise(work, cases, args.require_modules)
         print("MainWP package compatibility passed:", *cases)
 
 

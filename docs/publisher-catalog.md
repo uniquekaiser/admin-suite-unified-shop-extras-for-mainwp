@@ -2,6 +2,16 @@
 
 The publisher builds one signed catalog from approved Admin Suite and Unified Shop Extras release ZIPs. The public catalog includes Lite download URLs and ZIP hashes. Pro entries contain file manifests for the licensed copies installed on the MainWP Dashboard.
 
+## Generate and verify the current pair
+
+Run the following from the connector checkout with authenticated GitHub CLI access to the two private product releases, Python 3.10+, and PHP with Sodium and Zip. Supply the actual last approved revision as the floor. Keep the signing seed outside this repository and use an independently trusted public key. Both files use base64-encoded 32-byte values.
+
+```sh
+python -B tools/refresh-publisher.py --seed /private/seed --public-key /trusted/pin --minimum-revision 7 --revision 8 --output /private/catalog-8.json
+```
+
+The command fetches both latest stable releases, checks GitHub asset sizes and SHA-256 digests, inspects all four ZIPs, builds a Pro-only catalog, verifies the signature and revision, and compares each extracted Pro tree with its manifest. It creates the new file only after verification. The destination filesystem must support hard links. Lite stays disabled until WordPress.org launch. This generates one version per product. For older Dashboard versions retain their approved manifests through the manual workflow below. Review distribution coverage and the pinned key before publishing separately. Never include private ZIPs or a signing seed in release assets.
+
 ## Publisher workflow
 
 Use PHP 8.2 or later with the Sodium and Zip extensions. Obtain each ZIP and its independently approved SHA-256 from the product release. Run `inspect` to check a package's digest, expected WordPress basename, version, build edition and archive entries.

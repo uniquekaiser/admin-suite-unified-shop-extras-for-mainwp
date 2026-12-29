@@ -9,6 +9,8 @@ use MainWP\Dashboard\MainWP_System;
 use MainWP\Dashboard\MainWP_System_Utility;
 use Throwable;
 
+require_once __DIR__ . '/OperationsPanel.php';
+
 final class Dashboard
 {
     private const REFRESH = 'synergetic_mainwp_products_refresh';
@@ -32,6 +34,14 @@ final class Dashboard
 
         $dashboard = new self($file);
         Abilities::boot($file);
+        OperationsPanel::boot($file);
+        add_action('mainwp_site_synced', [$dashboard, 'schedule']);
+        add_action('syn_products_refresh', [$dashboard, 'automatic'], 10, 2);
+        add_filter('resteasywp_fleet_service_providers', [$dashboard, 'providers']);
+        add_action('mainwp_add_site_tabs_content', [$dashboard, 'wizard']);
+        add_action('syn_products_changed', [$dashboard, 'queue'], 10, 2);
+        add_action('mainwp_added_new_site', [$dashboard, 'added']);
+        add_action('admin_notices', [$dashboard, 'suggest']);
         add_filter('mainwp_getextensions', [$dashboard, 'register']);
         add_action('admin_post_' . self::REFRESH, [$dashboard, 'refresh']);
         add_action('admin_post_' . self::DEFAULT_KEY, [$dashboard, 'defaultKey']);
@@ -69,7 +79,9 @@ final class Dashboard
             }
         }
         $page = $this->pageNumber($_GET); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only pagination.
-        $sites = MainWP_DB::instance()->get_websites_for_current_user([
+        $target = absint($this->input($_GET, 'target'));
+        $one = $target ? MainWP_DB::instance()->get_website_by_id($target) : null;
+        $sites = $target ? (is_object($one) && MainWP_System_Utility::can_edit_website($one) ? [$one] : []) : MainWP_DB::instance()->get_websites_for_current_user([
             'select_data' => ['id', 'name', 'url', 'plugins', 'dtsSync', 'sync_errors', 'suspended', 'userid'],
             'extra_view' => [],
             'format' => 'array',
@@ -125,6 +137,7 @@ final class Dashboard
                     <?php endif; ?>
                 </form>
             </details>
+            <?php OperationsPanel::render($this->file, $product, $liteAvailable, $proAvailable); ?>
             <div style="overflow-x:auto">
                 <table class="widefat striped">
                     <thead><tr>
@@ -199,6 +212,10 @@ final class Dashboard
             <?php endif; ?>
             <td>
                 <?php if ($canAct) : ?>
+                    <label><input type="checkbox" data-syn-id="<?php echo (int) $siteId; ?>"> Select #<?php echo (int) $siteId; ?></label>
+                    <?php if ($inventory['active_edition'] === 'pro') : ?>
+                        <button type="button" class="button" data-syn-manage="<?php echo (int) $siteId; ?>">Manage modules</button>
+                    <?php endif; ?>
                     <a class="button" href="<?php echo esc_url(admin_url('admin.php?page=managesites&dashboard=' . $siteId)); ?>"><?php esc_html_e('Manage site', 'admin-suite-unified-shop-extras-for-mainwp'); ?></a>
                     <?php if ($this->canRefresh($site, $inventory)) : ?>
                         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline">
@@ -313,6 +330,13 @@ final class Dashboard
             $this->redirect($product, $page, 'refused');
         }
 
+        $this->redirect($product, $page, $this->storeStatus($site, $product, $inventory) ? 'saved' : 'failed');
+    }
+
+    private function storeStatus(object $site, string $product, array $inventory): bool
+    {
+        $db = MainWP_DB::instance();
+        $siteId = (int) $site->id;
         $envelope = $this->requestStatus($site, $product);
         $recordedAt = microtime(true);
         $snapshot = SiteInventory::normalizeStatus($envelope['result'] ?? null, $product, $inventory, (int) $recordedAt);
@@ -331,7 +355,140 @@ final class Dashboard
             ];
         }
         $saved = $db->update_website_option($siteId, $key, wp_json_encode($value)) !== false;
-        $this->redirect($product, $page, $saved && $snapshot !== null ? 'saved' : 'failed');
+        return $saved && $snapshot !== null;
+    }
+
+    public function schedule($site): void
+    {
+        if (empty($site->id)) {
+            return;
+        }
+        foreach ($this->productLabels() as $product => $_) {
+            $inventory = SiteInventory::fromSite($site, $product);
+            if ($inventory['active_edition']) {
+                $this->queue((int) $site->id, $product);
+            }
+        }
+    }
+
+    public function queue(int $id, string $product): void
+    {
+        $args = [$id, $product];
+        if ($id > 0 && isset($this->productLabels()[$product]) && !wp_next_scheduled('syn_products_refresh', $args)) {
+            wp_schedule_single_event(time() + 60, 'syn_products_refresh', $args);
+        }
+    }
+
+    public function automatic(int $id, string $product): void
+    {
+        if (!wp_doing_cron() || !isset($this->productLabels()[$product])) {
+            return;
+        }
+        $db = MainWP_DB::instance();
+        // Background lookups only feed the read-only signed status request.
+        $site = method_exists($db, 'get_website_by_id_unscoped') ? $db->get_website_by_id_unscoped($id) : $db->get_website_by_id($id);
+        if (!is_object($site)) {
+            return;
+        }
+        $inventory = SiteInventory::fromSite($site, $product);
+        $snapshot = $this->cached($site, $product, $inventory)['snapshot'] ?? [];
+        if ($this->canRefresh($site, $inventory) && SiteInventory::permitsActions($product, $inventory, $snapshot, (int) $site->dtsSync)) {
+            $this->storeStatus($site, $product, $inventory);
+        }
+    }
+
+    private function allowed(): bool
+    {
+        return current_user_can('manage_options') && \mainwp_current_user_can('extension', dirname(plugin_basename($this->file)));
+    }
+
+    public function wizard(): void
+    {
+        if (!$this->allowed() || !\mainwp_current_user_can('dashboard', 'install_plugins')) {
+            return;
+        }
+        $catalog = PackageDelivery::catalog();
+        $available = $catalog?->litePackage('admin-suite') !== null;
+        wp_enqueue_script('syn-products', plugins_url('assets/operations.js', $this->file), [], (string) filemtime(dirname($this->file) . '/assets/operations.js'), true);
+        ?>
+        <div class="ui message">
+            <strong>Product setup</strong>
+            <label><input id="syn-review-lite" type="checkbox" <?php disabled(!$available); ?>> Review Admin Suite Lite after connecting this site</label>
+            <p><?php echo $available ? 'Confirm installation on the product page.' : 'Lite installation awaits an approved public download.'; ?>
+            Shop Extras setup appears after MainWP verifies WooCommerce.</p>
+        </div>
+        <?php
+    }
+
+    public function added($id): void
+    {
+        if ($this->allowed() && (int) $id > 0) {
+            set_transient('syn_products_added_' . get_current_user_id(), (int) $id, 600);
+        }
+    }
+
+    public function suggest(): void
+    {
+        $key = 'syn_products_added_' . get_current_user_id();
+        $id = (int) get_transient($key);
+        if (!$id || !$this->allowed()) {
+            return;
+        }
+        $site = MainWP_DB::instance()->get_website_by_id($id);
+        if (!is_object($site) || !MainWP_System_Utility::can_edit_website($site)) {
+            return;
+        }
+        $links = [];
+        foreach ($this->productLabels() as $product => $label) {
+            $inventory = SiteInventory::fromSite($site, $product);
+            if (SiteInventory::permitsActions($product, $inventory, [], (int) $site->dtsSync)) {
+                $links[] = '<a href="' . esc_url(add_query_arg('target', $id, $this->url($product))) . '">' . esc_html($label) . '</a>';
+            }
+        }
+        if ($links) {
+            delete_transient($key);
+            wp_enqueue_script('syn-products', plugins_url('assets/operations.js', $this->file), [], (string) filemtime(dirname($this->file) . '/assets/operations.js'), true);
+            echo '<div class="notice notice-info" data-syn-added="' . esc_attr($site->url) . '"><p>Review setup for ' . esc_html($site->name) . ' &middot; ' . implode(' &middot; ', $links) . '</p></div>';
+        }
+    }
+
+    public function providers(array $providers): array
+    {
+        if (!$this->allowed()) {
+            return $providers;
+        }
+        foreach ($this->productLabels() as $product => $label) {
+            $key = $product === SiteInventory::SHOP ? 'shop_extras' : 'admin_suite';
+            $providers[$key]['mainwp_products'] = [
+                'label' => $label,
+                'read_cached' => function (array $assigned) use ($product): array {
+                    $rows = [];
+                    foreach (array_keys($assigned) as $id) {
+                        $site = MainWP_DB::instance()->get_website_by_id((int) $id);
+                        if (!is_object($site) || !MainWP_System_Utility::can_edit_website($site)) {
+                            continue;
+                        }
+                        $inventory = SiteInventory::fromSite($site, $product);
+                        $cached = $this->cached($site, $product, $inventory);
+                        $snap = $cached['snapshot'] ?? [];
+                        $sync = (int) $site->dtsSync;
+                        if (!SiteInventory::permitsActions($product, $inventory, $snap, $sync)) {
+                            continue;
+                        }
+                        $pro = $this->hasCurrentProSnapshot($inventory, $snap);
+                        $fresh = $pro && $cached['outcome'] === 'verified' && $snap['checked_at'] >= time() - DAY_IN_SECONDS;
+                        $edition = $inventory['active_edition'];
+                        $rows[$id] = [
+                            'state' => $edition === 'pro' ? ($fresh ? ($snap['entitlement_active'] ? 'good' : 'warn') : 'unknown') : ($edition ? 'good' : 'warn'),
+                            'label' => $edition === 'pro' ? ($fresh ? ($snap['entitlement_active'] ? 'Pro licensed' : 'Pro unlicensed') : 'Pro license unknown') : ($edition ? 'Lite' : 'No active edition'),
+                            'checked_at' => $pro ? $snap['checked_at'] : $sync,
+                        ];
+                    }
+                    return $rows;
+                },
+            ];
+        }
+        return $providers;
     }
 
     public function defaultKey(): void

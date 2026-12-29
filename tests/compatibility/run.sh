@@ -56,7 +56,11 @@ for input in "$@"; do
     echo "Testing signed status and actions ($slug)"
     expected=MAINWP_PRO_OK
     if [[ $slug = *-lite ]]; then expected=MAINWP_REFUSAL_OK; fi
-    wp --path=dashboard eval-file /inputs/verify.php "$dir" "$slug" "$version" normal | grep -Fx "$expected"
+    receipt=$(wp --path=dashboard eval-file /inputs/verify.php "$dir" "$slug" "$version" normal)
+    grep -Fx "$expected" <<<"$receipt"
+    if [[ $expected == MAINWP_PRO_OK && ${MAINWP_REQUIRE_MODULES:-0} == 1 ]]; then
+        grep -Fx MODULES_OK <<<"$receipt"
+    fi
     if [[ $slug != *-lite ]]; then
         wp --path="$dir" eval-file /inputs/source.php "$slug" "$version" ready | grep -Fx MAINWP_SOURCE_OK
     fi

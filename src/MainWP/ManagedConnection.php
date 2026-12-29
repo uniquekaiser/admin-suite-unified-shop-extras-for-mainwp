@@ -26,6 +26,11 @@ final class ManagedConnection
         return self::productReply($site, $product, static fn (array $post): array => ProductRequest::settings($post, $product, $value, $checksum));
     }
 
+    public static function manage(object $site, string $product, string $operation, string $payload = ''): array
+    {
+        return self::productReply($site, $product, static fn (array $post): array => ProductRequest::management($post, $product, $operation, $payload));
+    }
+
     private static function productReply(object $site, string $product, callable $bind): array
     {
         $reply = self::call($site, 'extra_execution', [], $bind);

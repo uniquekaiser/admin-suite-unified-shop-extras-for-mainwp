@@ -34,6 +34,21 @@ final class ProductRequest
         return self::bindPayload($request, $product, $operation, '_setting', $payload);
     }
 
+    public static function management(array $request, string $product, string $operation, string $payload = ''): array
+    {
+        $pattern = match ($operation) {
+            'list_modules_v1' => '/\A\z/',
+            'set_module_v1' => '/\A[a-z-]{1,48}:[01]:[a-f0-9]{64}\z/',
+            'get_field_v1' => '/\A[a-z_]{1,48}\z/',
+            'update_field_v1' => '/\A[a-z_]{1,48}:[01]:[a-f0-9]{64}\z/',
+            default => throw new InvalidArgumentException('Unsupported management operation.'),
+        };
+        if (preg_match($pattern, $payload) !== 1) {
+            throw new InvalidArgumentException('Invalid management payload.');
+        }
+        return self::bindPayload($request, $product, $operation, '_setting', $payload);
+    }
+
     private static function bindPayload(array $request, string $product, string $operation, string $field, string $payload): array
     {
         $prefix = self::PRODUCTS[$product] ?? '';
